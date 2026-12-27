@@ -32,7 +32,8 @@ function commitTime() {
 
 /** Применяет шаг занятия. Адрес выхода ставим до смены состояния: экран перерисуется сразу. */
 function apply(step: { state: AppState; finished: SessionRecord | null; done: boolean }): string | null {
-  if (step.done) exitPath = resultPath(step.finished);
+  const placement = getState().active?.blocks[0].source.type === 'placement';
+  if (step.done) exitPath = placement ? '/placement' : resultPath(step.finished);
   setState(step.state);
   return step.done ? exitPath : null;
 }

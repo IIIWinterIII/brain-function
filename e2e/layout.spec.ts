@@ -21,16 +21,29 @@ export function busyState(): Partial<AppState> {
   const facts = Object.fromEntries(
     ALL_FACTS.slice(0, 38).map((k, i) => [k, { box: i < 20 ? 4 : 1, due: Date.now() + (i % 3 ? DAY : -DAY), right: 5, wrong: i % 9 === 4 ? 2 : 0, fixing: i % 9 === 4 ? 1 : 0 }]),
   );
-  return { history, facts, progress: { 'add-two': { level: 3, passed: 2, auto: true, recent: [] }, 'w-div': { level: 2, passed: 1, auto: true, recent: [] } } };
+  const checkins = Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(Date.now() - (24 - i) * DAY);
+    return { day: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), sleep: 1 + ((i * 3) % 5), clarity: 2 + ((i * 3) % 4) };
+  });
+  const milestones = {
+    'add-two': { first: { text: '15 + 21', level: 1, at: Date.now() - 24 * DAY }, best: { text: '68 + 47', level: 3, at: Date.now() - DAY } },
+    'mem-digits': { first: { text: 'ряд из 3: 4 1 7', level: 1, at: Date.now() - 20 * DAY }, best: { text: 'ряд из 6: 4 1 7 2 9 5', level: 3, at: Date.now() } },
+  };
+  const english = {
+    lessons: { 'a1-01': { best: 0.9, at: 1 }, 'a1-02': { best: 0.8, at: 1 } },
+    words: Object.fromEntries(['hello', 'friend', 'morning', 'teacher'].map((w, i) => [w, { box: i, due: 1, right: 1, wrong: 0, fixing: 0 }])),
+  };
+  const readings = [{ textId: 'umbrella', due: Date.now() - DAY / 2 }];
+  return { checkins, milestones, english, readings, history, facts, progress: { 'add-two': { level: 3, passed: 2, auto: true, recent: [] }, 'w-div': { level: 2, passed: 1, auto: true, recent: [] } } };
 }
 
-const PAGES = ['/', '/train', '/train/mental', '/train/logic', '/train/reading', '/exercise/log-deduction', '/table', '/table/learn/7', '/table/cards/7-8', '/progress', '/result/s0', '/settings', '/help', '/about'];
+const PAGES = ['/', '/train', '/train/mental', '/train/logic', '/train/reading', '/exercise/log-deduction', '/table', '/table/learn/7', '/table/cards/7-8', '/progress', '/result/s0', '/train/speech', '/train/life', '/exercise/sp-explain', '/english', '/english/lesson/a1-01', '/english/lesson/b1-12', '/english/words', '/english/verbs', '/placement', '/settings', '/help', '/about'];
 
 for (const theme of ['light', 'dark'] as const) {
   for (const width of [320, 412, 1280]) {
     test(`страницы помещаются: ${width}px, ${theme}`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: width > 900 ? 800 : 780 });
-      await open(page, { ...busyState(), settings: { theme, sound: true, timer: true, minutes: 25 } });
+      await open(page, { ...busyState(), settings: { theme, sound: true, timer: true, minutes: 25, voice: true, checkin: true } });
       for (const path of PAGES) {
         await page.goto(`./#${path}`);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

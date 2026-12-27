@@ -15,6 +15,7 @@ export function CategoryPage() {
   const category = findCategory(id);
   if (!category) return <Navigate to="/train" replace />;
   if (category.id === 'table') return <Navigate to="/table" replace />;
+  if (category.id === 'english') return <Navigate to="/english" replace />;
   const exercises = exercisesOf(category.id);
   const single = exercises.length === 1;
   const pool = mixPool(state, category.id).length;

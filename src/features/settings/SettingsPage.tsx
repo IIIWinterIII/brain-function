@@ -1,15 +1,16 @@
 import { useRef, useState } from 'react';
-import { CircleHelp, Download, Info, Smartphone, Upload } from 'lucide-react';
+import { CircleHelp, Download, Info, SlidersHorizontal, Smartphone, Upload } from 'lucide-react';
 import { plural } from '@/core/math';
 import { DURATIONS, type AppState, type Theme } from '@/core/state';
-import { exportState, importState } from '@/core/storage';
+import { importState } from '@/core/storage';
 import { setSettings } from '@/store/actions';
+import { saveBackup } from '@/store/backup';
 import { useInstall } from '@/store/install';
 import { playSound } from '@/store/sound';
-import { getState, resetProgress, setState, useAppState } from '@/store/store';
-import { downloadText } from '@/components/download';
+import { resetProgress, setState, useAppState } from '@/store/store';
 import { Button, Card, Dialog, ListCard, PageHeader, PageStack, Row, Segmented } from '@/components/ui';
-import { cx } from '@/components/format';
+import { cx, dateText } from '@/components/format';
+import { useHasVoice } from '@/store/voice';
 import css from './settings.module.scss';
 
 const THEMES: readonly { value: Theme; label: string }[] = [
@@ -33,17 +34,16 @@ function Toggle({ title, text, checked, onChange }: { title: string; text: strin
 const sessionsText = (n: number) => `${n} ${plural(n, 'занятие', 'занятия', 'занятий')}`;
 
 export function SettingsPage() {
-  const { settings, history } = useAppState();
+  const { settings, history, backup } = useAppState();
   const install = useInstall();
+  const hasVoice = useHasVoice();
   const file = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [incoming, setIncoming] = useState<AppState | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
   const save = () => {
-    const now = new Date();
-    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-    downloadText(`brain-function-${day}.json`, exportState(getState(), now.getTime()));
+    saveBackup();
     setMessage({ text: 'Файл с прогрессом сохранён в загрузки.' });
   };
   const read = async (chosen: File | undefined) => {
@@ -89,8 +89,23 @@ export function SettingsPage() {
             checked={settings.timer}
             onChange={(timer) => setSettings({ timer })}
           />
+          <Toggle
+            title="Отметка самочувствия"
+            text="Два вопроса на главной: как спалось и насколько ясная голова"
+            checked={settings.checkin}
+            onChange={(checkin) => setSettings({ checkin })}
+          />
+          {hasVoice && (
+            <Toggle
+              title="Английская речь"
+              text="Динамик у слов и задания на слух. Говорит голос вашего телефона"
+              checked={settings.voice}
+              onChange={(voice) => setSettings({ voice })}
+            />
+          )}
         </ListCard>
         <ListCard>
+          <Row to="/placement" icon={SlidersHorizontal} title="Подбор уровня" text="Короткая проверка, чтобы не начинать со слишком простого" />
           <Row to="/help" icon={CircleHelp} title="Как пользоваться" text="Краткая инструкция" />
           <Row to="/about" icon={Info} title="О приложении" text="Чем оно не является и когда идти к врачу" />
         </ListCard>
@@ -103,6 +118,7 @@ export function SettingsPage() {
           <h2>Данные</h2>
           <p>
             Всё хранится только в этом браузере. Сохраняйте копию в файл, если меняете телефон или чистите данные сайтов.
+            {backup.at > 0 && ` Последняя копия: ${dateText(backup.at)}.`}
           </p>
           <div className={css.buttons}>
             <Button variant="secondary" icon={Download} onClick={save}>
@@ -155,7 +171,7 @@ export function SettingsPage() {
           }
         >
           <p>
-            Удалятся история ({sessionsText(history.length)}), уровни, таблица умножения и список ошибок. Вернуть их можно
+            Удалятся история ({sessionsText(history.length)}), уровни, таблица умножения, английский, отметки самочувствия и список ошибок. Вернуть их можно
             только из сохранённого файла.
           </p>
         </Dialog>

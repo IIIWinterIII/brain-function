@@ -1,5 +1,8 @@
 import type { ExerciseProgress } from './adaptive';
-import { findExercise } from './catalog';
+import { categoryOf, findExercise } from './catalog';
+import { COURSE_WORDS, findLesson, type EnglishState } from './english/course';
+import type { Milestone, Solved } from './milestones';
+import { LADDERS, type PlacementState } from './placement';
 import type { Mistake } from './review';
 import { ALL_FACTS, type FactMap } from './srs';
 import {
@@ -35,6 +38,8 @@ function readSettings(raw: unknown): Settings {
     sound: typeof raw.sound === 'boolean' ? raw.sound : base.sound,
     timer: typeof raw.timer === 'boolean' ? raw.timer : base.timer,
     minutes: DURATIONS.find((d) => d === raw.minutes) ?? base.minutes,
+    voice: typeof raw.voice === 'boolean' ? raw.voice : base.voice,
+    checkin: typeof raw.checkin === 'boolean' ? raw.checkin : base.checkin,
   };
 }
 
@@ -55,10 +60,10 @@ function readProgress(raw: unknown): Record<string, ExerciseProgress> {
   return out;
 }
 
-function readFacts(raw: unknown): FactMap {
+function readFacts(raw: unknown, keys: readonly string[]): FactMap {
   const out: FactMap = {};
   if (!isObject(raw)) return out;
-  for (const key of ALL_FACTS) {
+  for (const key of keys) {
     const f = raw[key];
     if (!isObject(f)) continue;
     out[key] = {
@@ -76,7 +81,7 @@ function readTotals(raw: unknown): Record<string, ExerciseTotals> {
   const out: Record<string, ExerciseTotals> = {};
   if (!isObject(raw)) return out;
   for (const [id, t] of Object.entries(raw)) {
-    if ((id !== 'table' && !findExercise(id)) || !isObject(t)) continue;
+    if (!categoryOf(id) || !isObject(t)) continue;
     const n = num(t.n, 1);
     const ok = num(t.ok);
     if (n === null || ok === null || ok > n) continue;
@@ -94,7 +99,7 @@ function readHistory(raw: unknown): SessionRecord[] {
       const items = readTotals(r.items);
       if (at === null || Object.keys(items).length === 0) return [];
       const exam = isObject(r.exam)
-        ? { kind: r.exam.kind === 'check' ? ('check' as const) : ('exam' as const), wrong: strings(r.exam.wrong) }
+        ? { kind: (['check', 'test'] as const).find((k) => k === (r.exam as Raw).kind) ?? ('exam' as const), wrong: strings(r.exam.wrong) }
         : undefined;
       return [
         {
@@ -106,13 +111,14 @@ function readHistory(raw: unknown): SessionRecord[] {
           completed: r.completed === true,
           items,
           ...(exam ? { exam } : {}),
+          ...(typeof r.lesson === 'string' && findLesson(r.lesson) ? { lesson: r.lesson } : {}),
         },
       ];
     })
     .sort((a, b) => a.at - b.at);
 }
 
-/** Сохранённые задания принимаем, только если они целы: числовой ответ или выбор из вариантов. */
+/** Сохранённые задания принимаем, только если они целы: готовый ответ или выбор из вариантов. */
 function readMistakes(raw: unknown): Mistake[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((m): m is Mistake => {
@@ -121,7 +127,7 @@ function readMistakes(raw: unknown): Mistake[] {
     const t = m.task;
     if (typeof t.exerciseId !== 'string' || !findExercise(t.exerciseId)) return false;
     if (typeof t.prompt !== 'string' || !Array.isArray(t.steps) || num(t.level, 1, 5) === null) return false;
-    if (t.kind === 'number') return typeof t.answer === 'string';
+    if (t.kind === 'number' || t.kind === 'write') return typeof t.answer === 'string';
     return (
       t.kind === 'choice' &&
       Array.isArray(t.options) &&
@@ -156,6 +162,43 @@ function readActive(raw: unknown): ActiveSession | null {
   };
 }
 
+/** Список объектов: непригодные элементы пропускаются. */
+const list = <T>(raw: unknown, read: (item: Raw) => T | null): T[] =>
+  Array.isArray(raw) ? raw.flatMap((x) => (isObject(x) ? (read(x) ?? []) : [])) : [];
+
+function readEnglish(raw: unknown): EnglishState {
+  const lessons: EnglishState['lessons'] = {};
+  if (!isObject(raw)) return { lessons, words: {} };
+  for (const [id, l] of Object.entries(isObject(raw.lessons) ? raw.lessons : {})) {
+    if (!findLesson(id) || !isObject(l)) continue;
+    const best = num(l.best, 0, 1);
+    if (best !== null) lessons[id] = { best, at: num(l.at) ?? 0 };
+  }
+  return { lessons, words: readFacts(raw.words, COURSE_WORDS.map((w) => w.en)) };
+}
+
+function readPlacement(raw: unknown): PlacementState {
+  if (!isObject(raw)) return { status: 'new', results: [] };
+  const results = Array.isArray(raw.results) ? raw.results.flatMap((n) => num(n, 0, 5) ?? []) : [];
+  if (raw.status === 'done' && results.length === LADDERS.length) return { status: 'done', results };
+  return { status: raw.status === 'dismissed' ? 'dismissed' : 'new', results: [] };
+}
+
+function readMilestones(raw: unknown): Record<string, Milestone> {
+  const solved = (s: unknown): Solved | null => {
+    if (!isObject(s) || typeof s.text !== 'string') return null;
+    const [level, at] = [num(s.level, 1, 5), num(s.at)];
+    return level !== null && at !== null ? { text: s.text, level, at } : null;
+  };
+  const out: Record<string, Milestone> = {};
+  for (const [id, m] of Object.entries(isObject(raw) ? raw : {})) {
+    if (!findExercise(id) || !isObject(m)) continue;
+    const [first, best] = [solved(m.first), solved(m.best)];
+    if (first && best) out[id] = { first, best };
+  }
+  return out;
+}
+
 /** Приводит любые данные к корректному состоянию: повреждённые части отбрасываются, целые остаются. */
 export function sanitizeState(raw: unknown): AppState {
   if (!isObject(raw)) return initialState();
@@ -164,11 +207,25 @@ export function sanitizeState(raw: unknown): AppState {
     onboarded: raw.onboarded === true,
     settings: readSettings(raw.settings),
     progress: readProgress(raw.progress),
-    facts: readFacts(raw.facts),
+    facts: readFacts(raw.facts, ALL_FACTS),
     mistakes: readMistakes(raw.mistakes),
     recentTexts: strings(raw.recentTexts),
     history: readHistory(raw.history),
     active: readActive(raw.active),
+    english: readEnglish(raw.english),
+    readings: list(raw.readings, (r) => {
+      const due = num(r.due);
+      return typeof r.textId === 'string' && due !== null ? { textId: r.textId, due } : null;
+    }),
+    placement: readPlacement(raw.placement),
+    milestones: readMilestones(raw.milestones),
+    checkins: list(raw.checkins, (c) => {
+      const [day, sleep, clarity] = [num(c.day), num(c.sleep, 1, 5), num(c.clarity, 1, 5)];
+      return day !== null && sleep !== null && clarity !== null ? { day, sleep, clarity } : null;
+    }),
+    backup: isObject(raw.backup)
+      ? { at: num(raw.backup.at) ?? 0, snoozedUntil: num(raw.backup.snoozedUntil) ?? 0 }
+      : { at: 0, snoozedUntil: 0 },
   };
 }
 

@@ -24,11 +24,13 @@ test('все разделы открываются без ошибок', async (
   await open(page);
   const nav = page.getByRole('navigation');
   await nav.getByRole('link', { name: 'Тренировки' }).click();
-  for (const name of ['Устный счёт', 'Таблица умножения', 'Письменная математика', 'Память', 'Концентрация', 'Логика', 'Чтение и понимание']) {
+  for (const name of ['Устный счёт', 'Таблица умножения', 'Письменная математика', 'Память', 'Концентрация', 'Логика', 'Чтение и понимание', 'Речь', 'Жизненные задачи']) {
     await page.getByRole('link', { name: new RegExp(name) }).click();
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     await page.getByRole('link', { name: 'Назад' }).click();
   }
+  await nav.getByRole('link', { name: 'Английский' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Английский' })).toBeVisible();
   await nav.getByRole('link', { name: 'Прогресс' }).click();
   await expect(page.getByRole('heading', { name: 'Здесь появятся ваши результаты' })).toBeVisible();
   await nav.getByRole('link', { name: 'Настройки' }).click();

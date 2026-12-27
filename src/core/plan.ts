@@ -12,6 +12,8 @@ const ORDER: readonly CategoryId[] = [
   'logic',
   'attention',
   'reading',
+  'speech',
+  'life',
 ];
 
 export const categoryBlock = (category: CategoryId, minutes: number): Block => ({

@@ -3,11 +3,13 @@ import { checkSeries } from '@/core/check';
 import { QUESTION_TYPE_NAMES, type TextTask } from '@/core/types';
 import { Button, Card } from '@/components/ui';
 import { cx } from '@/components/format';
+import { SpeakButton } from '@/components/SpeakButton';
 import type { TaskProps } from './types';
 import css from './task.module.scss';
 
 const TextBody = ({ task }: { task: TextTask }) => (
-  <article className={css.text}>
+  <article className={cx(css.text, task.english && css.english)} lang={task.english ? 'en' : undefined}>
+    {task.english && <SpeakButton text={task.paragraphs.join(' ')} />}
     {task.paragraphs.map((p, i) => (
       <p key={i}>{p}</p>
     ))}
@@ -58,7 +60,7 @@ function Retell({ points }: { points: string[] }) {
 }
 
 export function TextTaskView({ task, locked, onReady, onAnswer }: TaskProps<TextTask>) {
-  const [reading, setReading] = useState(true);
+  const [reading, setReading] = useState(!task.recall);
   const [chosen, setChosen] = useState<number[]>([]);
 
   if (locked) {
@@ -81,7 +83,7 @@ export function TextTaskView({ task, locked, onReady, onAnswer }: TaskProps<Text
             );
           })}
         </ol>
-        {task.keyPoints && <Retell points={task.keyPoints} />}
+        {task.keyPoints && !task.recall && <Retell points={task.keyPoints} />}
         <details>
           <summary>Перечитать текст</summary>
           <TextBody task={task} />
@@ -120,6 +122,7 @@ export function TextTaskView({ task, locked, onReady, onAnswer }: TaskProps<Text
   };
   return (
     <div className={css.task}>
+      {task.recall && <h2>Вы недавно читали: «{task.prompt}»</h2>}
       <p className={css.note}>
         Вопрос {chosen.length + 1} из {task.questions.length}
         {task.keyPoints && `. ${QUESTION_TYPE_NAMES[question.type]}`}

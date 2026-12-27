@@ -1,15 +1,26 @@
 import { useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import { exerciseTitle } from '@/core/catalog';
+import { exerciseTitle, findExercise } from '@/core/catalog';
 import {
-  accuracy, averageMs, byCategory, dailySeries, hardest, totals, trend, TREND_MIN, type Trend, type TrendKind,
+  accuracy,
+  averageMs,
+  byCategory,
+  dailySeries,
+  hardest,
+  totals,
+  trend,
+  TREND_MIN,
+  type Trend,
+  type TrendKind,
 } from '@/core/stats';
 import { useAppState } from '@/store/store';
 import { DayChart, type Metric } from '@/components/DayChart';
 import { HistoryRow } from '@/components/HistoryRow';
 import { Button, Card, ListCard, PageHeader, PageStack, ProgressBar, Row, Segmented } from '@/components/ui';
 import { duration, percent, seconds, tasksText } from '@/components/format';
+import { WellbeingSection } from '@/features/wellbeing/WellbeingSection';
+import { LevelsSection } from './LevelsSection';
 import css from './progress.module.scss';
 
 const METRICS = [
@@ -41,7 +52,8 @@ function trendText(t: Trend, days: number): string {
 }
 
 export function ProgressPage() {
-  const { history } = useAppState();
+  const state = useAppState();
+  const { history, checkins } = state;
   const navigate = useNavigate();
   const [now] = useState(() => Date.now());
   const [metric, setMetric] = useState<Metric>('time');
@@ -58,6 +70,9 @@ export function ProgressPage() {
           <p>После первого занятия вы увидите точность, время ответов и то, как они меняются.</p>
           <Button onClick={() => void navigate('/')}>К тренировке</Button>
         </Card>
+        <PageStack>
+          <WellbeingSection checkins={checkins} now={now} />
+        </PageStack>
       </>
     );
   }
@@ -70,34 +85,39 @@ export function ProgressPage() {
     <>
       <PageHeader title="Прогресс" />
       <PageStack>
-        <Card>
-          <dl className={css.totals}>
-            <div>
-              <dt>занятий</dt>
-              <dd>{all.sessions}</dd>
-            </div>
-            <div>
-              <dt>общее время</dt>
-              <dd>{duration(all.ms)}</dd>
-            </div>
-            <div>
-              <dt>заданий</dt>
-              <dd>{all.tasks}</dd>
-            </div>
-            <div>
-              <dt>верных ответов</dt>
-              <dd>{percent(all.accuracy)}</dd>
-            </div>
-            <div>
-              <dt>ошибок</dt>
-              <dd>{all.mistakes}</dd>
-            </div>
-            <div>
-              <dt>среднее время ответа</dt>
-              <dd>{seconds(all.averageMs)}</dd>
-            </div>
-          </dl>
-        </Card>
+        <LevelsSection state={state} />
+        <WellbeingSection checkins={checkins} now={now} />
+        <section>
+          <h2>Всего</h2>
+          <Card>
+            <dl className={css.totals}>
+              <div>
+                <dt>занятий</dt>
+                <dd>{all.sessions}</dd>
+              </div>
+              <div>
+                <dt>общее время</dt>
+                <dd>{duration(all.ms)}</dd>
+              </div>
+              <div>
+                <dt>заданий</dt>
+                <dd>{all.tasks}</dd>
+              </div>
+              <div>
+                <dt>верных ответов</dt>
+                <dd>{percent(all.accuracy)}</dd>
+              </div>
+              <div>
+                <dt>ошибок</dt>
+                <dd>{all.mistakes}</dd>
+              </div>
+              <div>
+                <dt>среднее время ответа</dt>
+                <dd>{seconds(all.averageMs)}</dd>
+              </div>
+            </dl>
+          </Card>
+        </section>
         <section>
           <h2>По дням</h2>
           <Card>
@@ -146,7 +166,7 @@ export function ProgressPage() {
               {hard.map((h) => (
                 <Row
                   key={h.id}
-                  to={h.id === 'table' ? '/table' : `/exercise/${h.id}`}
+                  to={findExercise(h.id) ? `/exercise/${h.id}` : h.id === 'read-recall' ? '/train/reading' : `/${h.id}`}
                   title={exerciseTitle(h.id)}
                   text={`Ошибок: ${h.sum.n - h.sum.ok} из ${h.sum.n}`}
                   aside={<strong>{percent(h.accuracy)}</strong>}
@@ -171,8 +191,8 @@ export function ProgressPage() {
             </Button>
           )}
           <p className={css.note}>
-            Это результаты ваших упражнений, а не оценка интеллекта или здоровья. Точность зависит от сложности заданий, и
-            при переходе на новый уровень она обычно временно снижается.
+            Это результаты ваших упражнений, а не оценка интеллекта или здоровья. Точность зависит от сложности заданий,
+            и при переходе на новый уровень она обычно временно снижается.
           </p>
         </section>
       </PageStack>

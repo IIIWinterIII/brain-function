@@ -68,10 +68,12 @@ export function Row({
   to,
   icon: Icon,
   aside,
+  onClick,
 }: {
   title: string;
   text?: string;
   to?: string;
+  onClick?: () => void;
   icon?: LucideIcon;
   aside?: ReactNode;
 }) {
@@ -83,9 +85,16 @@ export function Row({
         {text && <span>{text}</span>}
       </span>
       {aside}
-      {to && <ChevronRight size={20} aria-hidden />}
+      {(to || onClick) && <ChevronRight size={20} aria-hidden />}
     </>
   );
+  if (onClick) {
+    return (
+      <button type="button" className={css.row} onClick={onClick}>
+        {body}
+      </button>
+    );
+  }
   return to ? (
     <Link to={to} className={css.row}>
       {body}

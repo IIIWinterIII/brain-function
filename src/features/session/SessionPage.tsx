@@ -3,7 +3,8 @@ import { CircleHelp, Pause, SkipForward } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router';
 import { findCategory, findExercise } from '@/core/catalog';
 import type { Mark } from '@/core/check';
-import type { ActiveSession } from '@/core/state';
+import { LADDERS } from '@/core/placement';
+import type { ActiveSession, Source } from '@/core/state';
 import { paceGoal } from '@/core/stats';
 import type { Task } from '@/core/types';
 import { answer, finish, getExitPath, next, saveTime, skipBlock } from '@/store/actions';
@@ -29,10 +30,18 @@ function useBlockMs(session: ActiveSession): number {
   return session.blockMs + clock.pending();
 }
 
+/** Сколько всего заданий, если список известен заранее. */
+const listLength = (source: Source): number =>
+  source.type === 'table-exam' ? source.queue.length : source.type === 'queue' ? source.tasks.length : 0;
+
+/** Проверки: без подсказок и разбора по ходу. */
+const isSilent = (source: Source): boolean =>
+  source.type === 'table-exam' || source.type === 'placement' || (source.type === 'queue' && source.test);
+
 function Track({ session }: { session: ActiveSession }) {
   const ms = useBlockMs(session);
   const block = session.blocks[session.index];
-  const total = block.source.type === 'table-exam' ? block.source.queue.length : 0;
+  const total = listLength(block.source);
   const share = total ? (session.shown - 1) / total : block.minutes ? ms / (block.minutes * 60_000) : 0;
   if (!total && !block.minutes) return null;
   return (
@@ -49,10 +58,18 @@ function Track({ session }: { session: ActiveSession }) {
 function BlockStatus({ session, timer }: { session: ActiveSession; timer: boolean }) {
   const ms = useBlockMs(session);
   const block = session.blocks[session.index];
-  if (block.source.type === 'table-exam') {
+  if (block.source.type === 'placement') {
     return (
       <span>
-        {session.shown} из {block.source.queue.length}
+        {LADDERS[block.source.ladder]?.title ?? 'Готово'}, {block.source.ladder + 1} из {LADDERS.length}
+      </span>
+    );
+  }
+  const total = listLength(block.source);
+  if (total) {
+    return (
+      <span>
+        {session.shown} из {total}
       </span>
     );
   }
@@ -92,6 +109,11 @@ const TABLE_HINT = [
   'От перестановки чисел ответ не меняется: 8 × 3 — то же, что 3 × 8.',
 ];
 
+const OTHER_HINT = [
+  'Отвечайте тем, что помните, даже если не уверены: попытка вспомнить уже закрепляет.',
+  'После ошибки прочитайте разбор вслух. Задание вернётся ещё раз.',
+];
+
 /** Одно задание: ответ, разбор, повтор. Пересоздаётся для каждого нового задания. */
 function TaskScreen({ session, task, paused }: { session: ActiveSession; task: Task; paused: boolean }) {
   const { settings, history } = useAppState();
@@ -99,7 +121,7 @@ function TaskScreen({ session, task, paused }: { session: ActiveSession; task: T
   const [answered, setAnswered] = useState<Answered | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [hint, setHint] = useState(false);
-  const exam = session.blocks[session.index].source.type === 'table-exam';
+  const exam = isSilent(session.blocks[session.index].source);
   const exercise = findExercise(task.exerciseId);
   const goal = settings.timer && !exam ? paceGoal(history, task.exerciseId) : null;
 
@@ -109,7 +131,7 @@ function TaskScreen({ session, task, paused }: { session: ActiveSession; task: T
     if (path) void navigate(path, { replace: true });
   }, [navigate]);
 
-  const quick = task.kind === 'number' || task.kind === 'choice';
+  const quick = task.kind === 'number' || task.kind === 'choice' || task.kind === 'write' || task.kind === 'order';
   const auto = !!answered && answered.mark.correct && quick && !answered.change && !answered.practice;
   useEffect(() => {
     if (!auto || paused) return;
@@ -152,7 +174,7 @@ function TaskScreen({ session, task, paused }: { session: ActiveSession; task: T
         />
       ) : exam ? (
         <Button variant="quiet" onClick={() => onAnswer({ score: 0, correct: false })}>
-          Не помню
+          {task.exerciseId === 'table' ? 'Не помню' : 'Не знаю'}
         </Button>
       ) : (
         <>
@@ -164,7 +186,7 @@ function TaskScreen({ session, task, paused }: { session: ActiveSession; task: T
               Пропустить
             </Button>
           </div>
-          {hint && <Steps items={exercise?.howTo ?? TABLE_HINT} />}
+          {hint && <Steps items={exercise?.howTo ?? (task.exerciseId === 'table' ? TABLE_HINT : OTHER_HINT)} />}
           {goal && (
             <p className={css.note}>
               Точность стабильная, можно понемногу ускоряться. Ваш ориентир — {seconds(goal)} на задание.

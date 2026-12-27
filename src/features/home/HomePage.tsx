@@ -1,14 +1,20 @@
 import { useState } from 'react';
-import { Play } from 'lucide-react';
+import { BookOpen, Languages, Play } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { backupDue } from '@/core/backup';
+import { dueWords } from '@/core/english/course';
 import { dailyPlan } from '@/core/plan';
+import { dueReadings, recallTasks } from '@/core/recall';
+import { queueBlock } from '@/core/session';
 import { DURATIONS } from '@/core/state';
 import { dailySeries, overallProgress, totals } from '@/core/stats';
-import { beginDaily, setSettings } from '@/store/actions';
-import { useAppState } from '@/store/store';
+import { begin, beginDaily, setSettings } from '@/store/actions';
+import { saveBackup, snoozeBackup } from '@/store/backup';
+import { update, useAppState } from '@/store/store';
+import { CheckInCard } from '@/features/wellbeing/CheckInCard';
 import { DayChart } from '@/components/DayChart';
 import { HistoryRow } from '@/components/HistoryRow';
-import { Button, Card, ListCard, PageStack, ProgressBar, Segmented } from '@/components/ui';
+import { Button, Card, ListCard, PageStack, ProgressBar, Row, Segmented } from '@/components/ui';
 import { fullDate, percent } from '@/components/format';
 import css from './home.module.scss';
 
@@ -27,6 +33,8 @@ export function HomePage() {
   const week = dailySeries(state.history, 7, now);
   const all = totals(state.history);
   const progress = overallProgress(state);
+  const readings = dueReadings(state.readings, now).length;
+  const words = dueWords(state.english, now).length;
   const doneToday = week[6].n > 0;
 
   return (
@@ -43,6 +51,20 @@ export function HomePage() {
             <Button wide onClick={() => void navigate('/session')}>
               Продолжить
             </Button>
+          </Card>
+        )}
+        {!state.active && state.placement.status === 'new' && (
+          <Card className={css.resume}>
+            <h2>Подобрать начальный уровень?</h2>
+            <p>Короткая проверка на три–пять минут, чтобы не начинать со слишком простого.</p>
+            <div className={css.pair}>
+              <Button variant="secondary" onClick={() => void navigate('/placement')}>
+                Подобрать
+              </Button>
+              <Button variant="quiet" onClick={() => update({ placement: { status: 'dismissed', results: [] } })}>
+                Не сейчас
+              </Button>
+            </div>
           </Card>
         )}
         <section className={css.today} aria-labelledby="today">
@@ -71,6 +93,50 @@ export function HomePage() {
             {state.active ? 'Начать новую' : 'Начать тренировку'}
           </Button>
         </section>
+
+        {(readings > 0 || words > 0) && (
+          <ListCard>
+            {readings > 0 && (
+              <Row
+                icon={BookOpen}
+                title="Вспомнить прочитанное"
+                text="Несколько вопросов по недавнему тексту"
+                onClick={() =>
+                  void navigate(
+                    begin('Вспомнить прочитанное', [
+                      queueBlock('Вспомнить прочитанное', recallTasks(Math.random, state.readings, Date.now()), {
+                        once: true,
+                      }),
+                    ]),
+                  )
+                }
+              />
+            )}
+            {words > 0 && (
+              <Row
+                to="/english"
+                icon={Languages}
+                title="Повторить английские слова"
+                text={`Пора вспомнить: ${words}`}
+              />
+            )}
+          </ListCard>
+        )}
+        {state.settings.checkin && <CheckInCard now={now} />}
+        {backupDue(state, now) && (
+          <Card className={css.resume}>
+            <h2>Сохранить копию прогресса?</h2>
+            <p>Данные есть только в этом браузере. Файл поможет, если телефон сломается или сменится.</p>
+            <div className={css.pair}>
+              <Button variant="secondary" onClick={saveBackup}>
+                Сохранить
+              </Button>
+              <Button variant="quiet" onClick={snoozeBackup}>
+                Позже
+              </Button>
+            </div>
+          </Card>
+        )}
 
         {all.sessions > 0 && (
           <>

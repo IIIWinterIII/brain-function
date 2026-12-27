@@ -75,7 +75,7 @@ test('сложность: рост после стабильных ответо�
 });
 
 test('без таймера показ на память не ограничен', async ({ page }) => {
-  await open(page, { settings: { theme: 'system', sound: false, timer: false, minutes: 25 } }, '/exercise/mem-digits');
+  await open(page, { settings: { theme: 'system', sound: false, timer: false, minutes: 25, voice: true, checkin: true } }, '/exercise/mem-digits');
   await page.getByRole('button', { name: 'Начать упражнение' }).click();
   await page.waitForTimeout(5000);
   await expect(page.getByRole('button', { name: 'Запомнено, дальше' })).toBeVisible();

@@ -1,5 +1,8 @@
 import { parseNumber } from './math';
-import type { CellsTask, PlacesTask, RecallTask, StreamTask, WordsTask } from './types';
+import { normalizeEnglish } from './english/normalize';
+import type {
+  CellsTask, FluencyTask, OrderTask, PlacesTask, RecallTask, StreamTask, WordsTask, WriteTask,
+} from './types';
 
 export interface Mark {
   score: number;
@@ -65,6 +68,35 @@ export function checkWords(task: WordsTask, given: readonly string[]): Mark {
   // При узнавании из списка лишние слова вычитаются, при свободном вспоминании — нет
   const extra = task.pool ? answer.size - hits : 0;
   return mark((hits - extra) / right.size, GOOD_SCORE);
+}
+
+export function checkWrite(task: WriteTask, input: string): Mark {
+  const same = task.lang === 'en' ? normalizeEnglish : normalizeWord;
+  const given = same(input);
+  return mark([task.answer, ...(task.alt ?? [])].some((a) => same(a) === given) ? 1 : 0);
+}
+
+export function checkOrder(task: OrderTask, words: readonly string[]): Mark {
+  const given = normalizeEnglish(words.join(' '));
+  return mark(task.answers.some((a) => normalizeEnglish(a) === given) ? 1 : 0);
+}
+
+/** Разные слова, а если задана буква — только на неё. Существует ли слово, приложение не проверяет. */
+export function validWords(task: FluencyTask, words: readonly string[]): string[] {
+  const unique = [...new Set(words.map(normalizeWord))].filter((w) => w.length > 1);
+  const { letter } = task;
+  return letter ? unique.filter((w) => w.startsWith(normalizeWord(letter))) : unique;
+}
+export const checkFluency = (task: FluencyTask, words: readonly string[]): Mark =>
+  mark(validWords(task, words).length / task.target, GOOD_SCORE);
+
+/** Самооценка по пунктам: достаточно двух третей. */
+export const checkOpen = (done: number, total: number): Mark => mark(done / total, 0.66);
+
+/** Начало слова без окончания: «лампа» → «ламп», чтобы заметить и «лампой». */
+export function mentions(text: string, word: string): boolean {
+  const stem = normalizeWord(word).slice(0, Math.max(3, word.length - 2));
+  return normalizeWord(text).split(/[^а-я]+/).some((w) => w.startsWith(stem));
 }
 
 /** Серия вопросов: доля верных. */

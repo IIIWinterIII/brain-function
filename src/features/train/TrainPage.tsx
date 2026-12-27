@@ -1,6 +1,9 @@
-import { BookOpen, Brain, Calculator, Crosshair, Grid3x3, PencilLine, Puzzle, RotateCcw, type LucideIcon } from 'lucide-react';
+import {
+  BookOpen, Brain, Calculator, Crosshair, Grid3x3, Languages, MessageCircle, PencilLine, Puzzle, RotateCcw, ShoppingBasket, type LucideIcon,
+} from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { CATEGORIES, exercisesOf } from '@/core/catalog';
+import { isPassed, LESSONS } from '@/core/english/course';
 import { plural } from '@/core/math';
 import { dueMistakes } from '@/core/review';
 import { overallProgress } from '@/core/stats';
@@ -19,7 +22,12 @@ const ICONS: Record<CategoryId, LucideIcon> = {
   attention: Crosshair,
   logic: Puzzle,
   reading: BookOpen,
+  speech: MessageCircle,
+  life: ShoppingBasket,
+  english: Languages,
 };
+
+const categoryPath = (id: CategoryId) => (id === 'table' || id === 'english' ? `/${id}` : `/train/${id}`);
 
 export function TrainPage() {
   const state = useAppState();
@@ -28,6 +36,10 @@ export function TrainPage() {
   const facts = overallProgress(state).facts;
   const mistakes = dueMistakes(state.mistakes, now).length;
   const passedText = (id: CategoryId) => {
+    if (id === 'english') {
+      const done = LESSONS.filter((l) => isPassed(state.english, l.id)).length;
+      return done ? `Пройдено уроков: ${done} из ${LESSONS.length}` : null;
+    }
     if (id === 'table') return facts ? `Освоено ${facts} из 55` : null;
     const passed = exercisesOf(id).reduce((s, e) => s + (state.progress[e.id]?.passed ?? 0), 0);
     return passed ? `Пройдено ${passed} ${plural(passed, 'уровень', 'уровня', 'уровней')} из ${exercisesOf(id).length * 5}` : null;
@@ -57,7 +69,7 @@ export function TrainPage() {
           {CATEGORIES.map((c) => (
             <Row
               key={c.id}
-              to={c.id === 'table' ? '/table' : `/train/${c.id}`}
+              to={categoryPath(c.id)}
               icon={ICONS[c.id]}
               title={c.title}
               text={passedText(c.id) ?? c.description}

@@ -1,10 +1,14 @@
 import { newProgress, updateProgress, type LevelChange } from './adaptive';
 import { exercisesOf, findExercise } from './catalog';
+import { lessonsOf, findLesson, answerWord, type EnglishState } from './english/course';
+import { updateMilestones } from './milestones';
+import { applyPlacement, LADDERS } from './placement';
+import { addReading } from './recall';
 import { dueMistakes, taskKey, updateMistakes } from './review';
-import { pick, shuffle, weightedPick, type Rng } from './rng';
+import { pick, seededRng, shuffle, weightedPick, type Rng } from './rng';
 import { ALL_FACTS, answerFact, factTask, factsOf, factsToFix, nextFact } from './srs';
-import type { ActiveSession, AppState, Block, SessionRecord, Source } from './state';
-import type { CategoryId, Exercise, Outcome, Task } from './types';
+import type { ActiveSession, AppState, Block, QueueGoal, SessionRecord, Source } from './state';
+import type { CategoryId, Exercise, Level, Outcome, Task } from './types';
 
 /** Чем чаще ошибки ждут повторения, тем полезнее, но занятие не должно состоять из них одних. */
 const MISTAKE_CHANCE = 0.35;
@@ -96,6 +100,12 @@ function makeTask(state: AppState, session: ActiveSession, source: Source, rng: 
       const key = source.queue[session.shown];
       return key ? factTask(rng, key) : null;
     }
+    case 'queue':
+      return source.tasks[session.shown] ?? null;
+    case 'placement': {
+      const exercise = findExercise(LADDERS[source.ladder]?.probe ?? '');
+      return exercise ? exercise.generate(rng, source.level) : null;
+    }
     case 'mistakes': {
       const ready = dueMistakes(state.mistakes, now);
       if (!ready.length) return null;
@@ -149,7 +159,7 @@ export function advance(
     state: {
       ...state,
       recentTexts:
-        task.kind === 'text' ? [...state.recentTexts, task.textId].slice(-40) : state.recentTexts,
+        task.exerciseId === 'read-text' && task.kind === 'text' ? [...state.recentTexts, task.textId].slice(-40) : state.recentTexts,
       active: {
         ...session,
         phase: 'task',
@@ -195,8 +205,12 @@ export function recordAnswer(
   if (!session?.task || session.answered) return { state, change: null };
   const { task } = session;
   const { exerciseId } = task;
+  const { source } = session.blocks[session.index];
+  if (source.type === 'placement') return { state: climb(state, session, source, outcome.correct), change: null };
   const before = session.items[exerciseId] ?? { n: 0, ok: 0, ms: 0, level: task.level };
-  const items = {
+  // Повтор ошибки в конце списка закрепляет слово, но результат урока не меняет
+  const again = source.type === 'queue' && session.shown > source.first;
+  const items = again ? session.items : {
     ...session.items,
     [exerciseId]: {
       n: before.n + 1,
@@ -205,7 +219,27 @@ export function recordAnswer(
       level: task.level,
     },
   };
-  let next: AppState = { ...state, active: { ...session, items, answered: true } };
+  let next: AppState = {
+    ...state,
+    milestones: updateMilestones(state.milestones, task, outcome.correct, now),
+    active: { ...session, items, answered: true },
+  };
+  if (source.type === 'queue' && next.active && !outcome.correct && !again) {
+    next.active = source.test
+      ? { ...next.active, wrongFacts: [...session.wrongFacts, reviewLine(task)] }
+      : source.once ? next.active : replaceSource(next.active, { ...source, tasks: [...source.tasks, reshuffleOptions(task, seededRng(now))] });
+  }
+  if ('word' in task && task.word) {
+    next = { ...next, english: answerWord(state.english, task.word, outcome.correct, now) };
+  }
+  if (task.kind === 'text' && !task.english) {
+    next = {
+      ...next,
+      readings: task.recall
+        ? state.readings.filter((r) => r.textId !== task.textId)
+        : exerciseId === 'read-text' ? addReading(state.readings, task.textId, now) : state.readings,
+    };
+  }
 
   if (task.kind === 'number' && task.fact) {
     const { fact } = task;
@@ -243,6 +277,55 @@ export function addTime(state: AppState, ms: number): AppState {
   };
 }
 
+/** Проверка уровня засчитывает все его уроки только при уверенном результате. */
+export const LEVEL_TEST_PASS = 0.8;
+
+function closeGoal(state: EnglishState, goal: QueueGoal, share: number, at: number): EnglishState {
+  const lessons = { ...state.lessons };
+  const words = { ...state.words };
+  const save = (id: string, best: number) =>
+    void (lessons[id] = { best: Math.max(best, lessons[id]?.best ?? 0), at });
+  if (goal.type === 'lesson') {
+    save(goal.id, share);
+    // Слова урока, до которых практика не дошла, тоже попадают в повторение
+    for (const { en } of findLesson(goal.id)?.words ?? []) {
+      words[en] ??= { box: 0, due: at, right: 0, wrong: 0, fixing: 0 };
+    }
+  } else if (share >= LEVEL_TEST_PASS) {
+    for (const { id } of lessonsOf(goal.id)) save(id, share);
+  }
+  return { lessons, words };
+}
+
+const replaceSource = (session: ActiveSession, source: Source): ActiveSession => ({
+  ...session,
+  blocks: session.blocks.map((b, i) => (i === session.index ? { ...b, source } : b)),
+});
+
+/** Стартовая проверка: верно — ступень выше, ошибка — следующая лесенка. В статистику не идёт. */
+function climb(
+  state: AppState,
+  session: ActiveSession,
+  source: Extract<Source, { type: 'placement' }>,
+  correct: boolean,
+): AppState {
+  const higher = correct && source.level < 5;
+  const next: Source = higher
+    ? { ...source, level: (source.level + 1) as Level }
+    : { type: 'placement', ladder: source.ladder + 1, level: 1, results: [...source.results, correct ? 5 : source.level - 1] };
+  return { ...state, active: { ...replaceSource(session, next), answered: true } };
+}
+
+/** Строка разбора для проверки уровня: вопрос и верный ответ. */
+function reviewLine(task: Task): string {
+  const right =
+    task.kind === 'choice' ? task.options[task.correct].label
+    : task.kind === 'write' ? task.answer
+    : task.kind === 'order' ? task.answers[0]
+    : '';
+  return right ? `${task.prompt} — ${right}` : task.prompt;
+}
+
 /** Закрывает занятие. Без единого ответа в историю ничего не попадает. */
 export function finishSession(
   state: AppState,
@@ -250,8 +333,16 @@ export function finishSession(
 ): { state: AppState; record: SessionRecord | null } {
   const session = state.active;
   if (!session) return { state, record: null };
+  const { source } = session.blocks[0];
+  if (source.type === 'placement' && completed) {
+    const progress = applyPlacement(state.progress, source.results);
+    const placement = { status: 'done' as const, results: source.results };
+    return { state: { ...state, active: null, progress, placement }, record: null };
+  }
   if (Object.keys(session.items).length === 0) return { state: { ...state, active: null }, record: null };
-  const exam = session.blocks[0].source.type === 'table-exam' ? session.blocks[0].source : null;
+  const kind = source.type === 'table-exam' ? source.kind : source.type === 'queue' && source.test ? 'test' : null;
+  const goal = source.type === 'queue' ? source.goal : undefined;
+  const reached = completed && goal ? goal : null;
   const record: SessionRecord = {
     id: session.id,
     daily: session.daily,
@@ -260,15 +351,31 @@ export function finishSession(
     ms: session.totalMs,
     completed,
     items: session.items,
-    ...(exam ? { exam: { kind: exam.kind, wrong: session.wrongFacts } } : {}),
+    ...(kind ? { exam: { kind, wrong: session.wrongFacts } } : {}),
+    ...(reached?.type === 'lesson' ? { lesson: reached.id } : {}),
   };
-  return { state: { ...state, active: null, history: [...state.history, record] }, record };
+  const ok = Object.values(session.items).reduce((s, t) => s + t.ok, 0);
+  const share = source.type === 'queue' ? ok / source.first : 0;
+  const english = reached ? closeGoal(state.english, reached, share, session.startedAt) : state.english;
+  return { state: { ...state, active: null, english, history: [...state.history, record] }, record };
 }
 
 export const examBlock = (rng: Rng): Block => ({
   title: 'Экзамен по таблице',
   minutes: null,
   source: { type: 'table-exam', kind: 'exam', queue: shuffle(rng, ALL_FACTS) },
+});
+
+export const queueBlock = (title: string, tasks: Task[], options: { test?: boolean; once?: boolean; goal?: QueueGoal } = {}): Block => ({
+  title,
+  minutes: null,
+  source: { type: 'queue', tasks, first: tasks.length, test: options.test ?? false, ...(options.once ? { once: true } : {}), ...(options.goal ? { goal: options.goal } : {}) },
+});
+
+export const placementBlock = (): Block => ({
+  title: 'Подбор уровня',
+  minutes: null,
+  source: { type: 'placement', ladder: 0, level: 1, results: [] },
 });
 
 export const checkBlock = (rng: Rng, numbers: readonly number[]): Block => ({

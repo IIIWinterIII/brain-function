@@ -3,8 +3,11 @@ import { CellsTaskView, StreamTaskView, SwitchTaskView } from './AttentionTaskVi
 import { ChoiceTaskView } from './ChoiceTaskView';
 import { PlacesTaskView, RecallTaskView, WordsTaskView } from './MemoryTaskViews';
 import { NumberTaskView } from './NumberTaskView';
+import { OrderTaskView } from './OrderTaskView';
+import { FluencyTaskView, OpenTaskView } from './SpeechTaskViews';
 import { TextTaskView } from './TextTaskView';
 import type { TaskProps } from './types';
+import { WriteTaskView } from './WriteTaskView';
 
 /** Выбирает экран по виду задания. */
 export function TaskView({ task, ...rest }: TaskProps<Task>) {
@@ -27,5 +30,13 @@ export function TaskView({ task, ...rest }: TaskProps<Task>) {
       return <SwitchTaskView task={task} {...rest} />;
     case 'text':
       return <TextTaskView task={task} {...rest} />;
+    case 'write':
+      return <WriteTaskView task={task} {...rest} />;
+    case 'order':
+      return <OrderTaskView task={task} {...rest} />;
+    case 'fluency':
+      return <FluencyTaskView task={task} {...rest} />;
+    case 'open':
+      return <OpenTaskView task={task} {...rest} />;
   }
 }

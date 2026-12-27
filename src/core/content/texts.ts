@@ -1,4 +1,5 @@
 import type { Level, QuestionType } from '../types';
+import { MORE_TEXTS } from './more-texts';
 
 /** Вопрос в исходном виде: правильный вариант всегда первый, при показе варианты перемешиваются. */
 type Q = readonly [type: QuestionType, question: string, options: readonly string[], explanation: string];
@@ -345,4 +346,5 @@ export const TEXTS: readonly ReadingText[] = [
     ],
     keyPoints: ['Простуда проходит сама, нужно сравнение', 'Вторая группа получает плацебо', 'Людей распределяют случайно', 'Двойной слепой метод', 'Почти равные результаты — почти нет действия'],
   },
+  ...MORE_TEXTS,
 ];

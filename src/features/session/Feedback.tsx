@@ -7,6 +7,7 @@ import { factTask, factsOf, parseFact } from '@/core/srs';
 import { LEVEL_NAMES, type Level, type Task } from '@/core/types';
 import { Button, Steps } from '@/components/ui';
 import { cx } from '@/components/format';
+import { SpeakButton } from '@/components/SpeakButton';
 import css from './session.module.scss';
 
 export interface Answered {
@@ -50,6 +51,8 @@ function rightAnswer(task: Task): string | null {
   if (task.kind === 'number') return task.answer + (task.unit ? ` ${task.unit}` : '');
   if (task.kind === 'choice') return task.options[task.correct].label;
   if (task.kind === 'recall') return task.answer.join(' ');
+  if (task.kind === 'write') return task.answer;
+  if (task.kind === 'order') return task.answers[0];
   return null;
 }
 
@@ -67,7 +70,10 @@ export function Feedback({
   const { mark, given, change, practice } = answered;
   const [similar, setSimilar] = useState<ReturnType<typeof similarTo>>(null);
   const section = useRef<HTMLElement>(null);
-  const short = task.kind === 'number' || task.kind === 'choice' || task.kind === 'recall';
+  const short = task.kind !== 'text' && task.kind !== 'open' && rightAnswer(task) !== null;
+  // У курса английского нет «похожего примера»: слово или правило вернётся в конце урока
+  const hasSimilar = !!findExercise(task.exerciseId) || (task.kind === 'number' && !!task.fact);
+  const spoken = task.exerciseId === 'english' ? (task.kind === 'choice' ? task.word : rightAnswer(task)) : null;
   useEffect(() => {
     // Фокус на «Дальше», чтобы продолжать клавишей Enter, но без рывка вниз мимо разбора
     section.current?.querySelector<HTMLElement>('[data-next]')?.focus({ preventScroll: true });
@@ -89,6 +95,7 @@ export function Feedback({
       <h2>
         {mark.correct ? <Check size={22} aria-hidden /> : <Lightbulb size={22} aria-hidden />}
         {title}
+        {spoken && <SpeakButton text={spoken} />}
       </h2>
       {!perfect && (
         <>
@@ -124,9 +131,11 @@ export function Feedback({
             <Button variant="secondary" className={css.plain} onClick={onRetry}>
               Решить снова
             </Button>
-            <Button variant="secondary" className={css.plain} onClick={() => setSimilar(similarTo(task))}>
-              Похожий пример
-            </Button>
+            {hasSimilar && (
+              <Button variant="secondary" className={css.plain} onClick={() => setSimilar(similarTo(task))}>
+                Похожий пример
+              </Button>
+            )}
           </div>
         )}
       </div>

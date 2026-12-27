@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import type { DayPoint } from '@/core/stats';
-import { cx, dateText, duration, percent, weekdayText } from './format';
+import { BarChart } from './BarChart';
+import { dateText, duration, percent } from './format';
 import css from './DayChart.module.scss';
 
 export type Metric = 'time' | 'tasks' | 'accuracy';
@@ -16,49 +16,13 @@ const METRICS: Record<Metric, { value: (d: DayPoint) => number; text: (d: DayPoi
 
 const niceMax = (max: number): number => [5, 10, 15, 20, 30, 40, 60, 90, 120].find((n) => n >= max) ?? Math.ceil(max / 50) * 50;
 
-/** Столбики по дням. Подробности дня — в строке над графиком (наведение, касание или Tab). */
+/** Время, задания или точность по дням, с таблицей под графиком. */
 export function DayChart({ data, metric, compact }: { data: DayPoint[]; metric: Metric; compact?: boolean }) {
-  const [hovered, setHovered] = useState<number | null>(null);
   const { value, text, scale } = METRICS[metric];
   const top = metric === 'accuracy' ? 100 : niceMax(Math.max(...data.map(value)));
-  const index = hovered !== null && hovered < data.length ? hovered : data.length - 1;
-  const chosen = data[index];
-  const labelStep = data.length > 10 ? 7 : 1;
   return (
     <div className={css.chart}>
-      <p className={css.caption} aria-live="polite">
-        <span>{index === data.length - 1 ? 'Сегодня' : dateText(chosen.day)}</span>
-        <strong>{text(chosen)}</strong>
-      </p>
-      <div className={css.plot}>
-        <div className={css.bars}>
-          {data.map((d, i) => (
-            <button
-              key={d.day}
-              type="button"
-              aria-label={`${dateText(d.day)}: ${text(d)}`}
-              className={cx(hovered === i && css.chosen)}
-              onPointerEnter={() => setHovered(i)}
-              onPointerLeave={(e) => e.pointerType === 'mouse' && setHovered(null)}
-              onFocus={() => setHovered(i)}
-              onClick={() => setHovered(i)}
-            >
-              <i style={{ height: value(d) ? `max(3px, ${(value(d) / top) * 100}%)` : 0 }} />
-            </button>
-          ))}
-        </div>
-        <div className={css.scale} aria-hidden>
-          <span>{scale(top)}</span>
-          <span>0</span>
-        </div>
-        <div className={css.axis} aria-hidden>
-          {data.map((d, i) => (
-            <span key={d.day}>
-              {labelStep === 1 ? weekdayText(d.day) : (data.length - 1 - i) % labelStep === 0 ? new Date(d.day).getDate() : ''}
-            </span>
-          ))}
-        </div>
-      </div>
+      <BarChart data={data.map((d) => ({ day: d.day, value: value(d), text: text(d) }))} top={top} scale={scale} />
       {!compact && (
         <details className={css.table}>
           <summary>Показать таблицей</summary>

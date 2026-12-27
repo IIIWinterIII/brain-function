@@ -382,12 +382,16 @@ describe('логика', () => {
 
 describe('тексты для чтения', () => {
   it('на каждом уровне несколько текстов, вопросы разных типов, варианты различаются', () => {
-    for (const level of LEVELS) expect(TEXTS.filter((t) => t.level === level).length).toBeGreaterThanOrEqual(4);
+    for (const level of LEVELS) expect(TEXTS.filter((t) => t.level === level).length).toBeGreaterThanOrEqual(12);
+    expect(new Set(TEXTS.map((t) => t.id)).size).toBe(TEXTS.length);
     const types = new Set(TEXTS.flatMap((t) => t.questions.map((q) => q[0])));
     expect(types).toEqual(new Set(['fact', 'main', 'order', 'inference', 'meaning']));
     for (const t of TEXTS) {
       expect(t.questions.length).toBeGreaterThanOrEqual(3);
-      for (const [, , options] of t.questions) {
+      expect(t.keyPoints.length).toBeGreaterThanOrEqual(3);
+      for (const [type, , options, why] of t.questions) {
+        expect(types.has(type)).toBe(true);
+        expect(why, t.id).toBeTruthy();
         expect(options).toHaveLength(4);
         expect(new Set(options).size).toBe(4);
       }

@@ -1,10 +1,16 @@
 import { useEffect } from 'react';
-import { ChartNoAxesColumn, Dumbbell, House, Settings as SettingsIcon } from 'lucide-react';
+import { ChartNoAxesColumn, Dumbbell, House, Languages, Settings as SettingsIcon } from 'lucide-react';
 import { HashRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 import { useAppState, useIsSaved } from '@/store/store';
+import { protectStorage } from '@/store/persist';
+import { EnglishPage } from '@/features/english/EnglishPage';
+import { LessonPage } from '@/features/english/LessonPage';
+import { VerbsPage } from '@/features/english/VerbsPage';
+import { WordsPage } from '@/features/english/WordsPage';
 import { HomePage } from '@/features/home/HomePage';
 import { AboutPage, HelpPage } from '@/features/info/InfoPages';
 import { Onboarding } from '@/features/info/Onboarding';
+import { PlacementPage } from '@/features/placement/PlacementPage';
 import { ProgressPage } from '@/features/progress/ProgressPage';
 import { ResultPage } from '@/features/session/ResultPage';
 import { SessionPage } from '@/features/session/SessionPage';
@@ -20,6 +26,7 @@ import css from './app.module.scss';
 const NAV = [
   { to: '/', label: 'Главная', icon: House, match: /^\/$/ },
   { to: '/train', label: 'Тренировки', icon: Dumbbell, match: /^\/(train|exercise|table)/ },
+  { to: '/english', label: 'Английский', icon: Languages, match: /^\/english/ },
   { to: '/progress', label: 'Прогресс', icon: ChartNoAxesColumn, match: /^\/(progress|result)/ },
   { to: '/settings', label: 'Настройки', icon: SettingsIcon, match: /^\/(settings|help|about)/ },
 ] as const;
@@ -60,7 +67,11 @@ function ScrollToTop() {
 }
 
 export function App() {
-  const { onboarded, settings } = useAppState();
+  const { onboarded, settings, history } = useAppState();
+  const hasProgress = history.length > 0;
+  useEffect(() => {
+    if (hasProgress) void protectStorage();
+  }, [hasProgress]);
   useEffect(() => {
     const root = document.documentElement;
     if (settings.theme === 'system') delete root.dataset.theme;
@@ -84,6 +95,11 @@ export function App() {
           <Route path="/table" element={<TablePage />} />
           <Route path="/table/learn/:n" element={<LearnPage />} />
           <Route path="/table/cards/:numbers" element={<CardsPage />} />
+          <Route path="/english" element={<EnglishPage />} />
+          <Route path="/english/lesson/:id" element={<LessonPage />} />
+          <Route path="/english/words" element={<WordsPage />} />
+          <Route path="/english/verbs" element={<VerbsPage />} />
+          <Route path="/placement" element={<PlacementPage />} />
           <Route path="/progress" element={<ProgressPage />} />
           <Route path="/result/:id" element={<ResultPage />} />
           <Route path="/settings" element={<SettingsPage />} />

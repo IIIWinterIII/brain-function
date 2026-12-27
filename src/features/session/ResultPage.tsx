@@ -1,5 +1,7 @@
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { exerciseTitle } from '@/core/catalog';
+import { LESSON_PASS } from '@/core/english/course';
+import { LEVEL_TEST_PASS } from '@/core/session';
 import { dueMistakes } from '@/core/review';
 import { factsToFix, parseFact } from '@/core/srs';
 import { accuracy, averageMs, sumRecord } from '@/core/stats';
@@ -19,6 +21,17 @@ export function ResultPage() {
 
   const sum = sumRecord(record);
   const wrongFacts = record.exam?.wrong ?? [];
+  const share = accuracy(sum) ?? 0;
+  const english =
+    record.exam?.kind === 'test'
+      ? share >= LEVEL_TEST_PASS && record.completed
+        ? 'Уровень освоен: все его уроки отмечены пройденными. К любому можно вернуться.'
+        : 'Чтобы засчитать уровень целиком, нужно 80% верных ответов. Пройдите уроки по темам с ошибками.'
+      : record.lesson
+        ? share >= LESSON_PASS
+          ? 'Урок пройден. Его слова будут возвращаться на повторение, всё реже и реже.'
+          : 'Перечитайте правило и попробуйте ещё раз, лучше завтра. Слова урока уже ждут повторения.'
+        : null;
   const isTable = 'table' in record.items;
   const mistakes = dueMistakes(state.mistakes, record.at + record.ms + 60_000).length;
   const tableMistakes = isTable ? factsToFix(state.facts).filter((k) => state.facts[k].fixing > 0).length : 0;
@@ -47,7 +60,13 @@ export function ResultPage() {
       {record.exam && (
         <Card>
           <h2>{wrongFacts.length ? 'Стоит повторить' : 'Ошибок нет'}</h2>
-          {wrongFacts.length > 0 ? (
+          {record.exam.kind === 'test' ? (
+            <ul className={css.mistakes}>
+              {wrongFacts.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          ) : wrongFacts.length > 0 ? (
             <ul className={css.facts}>
               {wrongFacts.map((k) => {
                 const [a, b] = parseFact(k);
@@ -68,7 +87,7 @@ export function ResultPage() {
           <Row
             key={exerciseId}
             title={exerciseTitle(exerciseId)}
-            text={`${exerciseId === 'table' ? '' : `${LEVEL_NAMES[t.level as Level]}, `}${seconds(averageMs(t))} на ответ`}
+            text={`${exerciseId === 'table' || exerciseId === 'english' ? '' : `${LEVEL_NAMES[t.level as Level]}, `}${seconds(averageMs(t))} на ответ`}
             aside={
               <strong>
                 {t.ok} из {t.n}
@@ -91,6 +110,16 @@ export function ResultPage() {
           }
         >
           Повторить ошибки ({mistakes + tableMistakes})
+        </Button>
+      )}
+      {english && (
+        <Card>
+          <p>{english}</p>
+        </Card>
+      )}
+      {record.items.english && (
+        <Button variant="secondary" wide onClick={() => void navigate('/english')}>
+          К курсу английского
         </Button>
       )}
       <Button wide onClick={() => void navigate('/')}>

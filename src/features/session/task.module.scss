@@ -438,3 +438,61 @@
     accent-color: var(--accent);
   }
 }
+
+/* Письменный ответ, сборка предложения, речь */
+.write {
+  width: 100%;
+  height: 58px;
+  padding: 0 1rem;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  font-size: 1.25rem;
+  font-weight: 650;
+  &:focus {
+    outline: 0;
+    border-color: var(--accent);
+  }
+}
+.hint {
+  text-align: center;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.5rem;
+  min-height: 7.25rem;
+  padding: 0.75rem;
+  border: 2px dashed var(--line);
+  border-radius: 16px;
+}
+.area {
+  width: 100%;
+  min-height: 8rem;
+  padding: 0.875rem 1rem;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  line-height: 1.5;
+  resize: vertical;
+  &:focus {
+    outline: 0;
+    border-color: var(--accent);
+  }
+}
+.warn {
+  color: var(--warm);
+  font-weight: 650;
+}
+.english {
+  hyphens: none;
+}
+.withSpeak {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

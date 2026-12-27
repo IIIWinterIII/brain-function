@@ -1,8 +1,10 @@
 import { attentionExercises } from './generators/attention';
+import { lifeExercises } from './generators/life';
 import { logicExercises } from './generators/logic';
 import { memoryExercises } from './generators/memory';
 import { mentalExercises } from './generators/mental';
 import { readingExercises } from './generators/reading';
+import { speechExercises } from './generators/speech';
 import { writtenExercises } from './generators/written';
 import type { Category, CategoryId, Exercise } from './types';
 
@@ -14,6 +16,9 @@ export const CATEGORIES: readonly Category[] = [
   { id: 'attention', title: 'Концентрация', description: 'Поиск, отличия, переключение' },
   { id: 'logic', title: 'Логика', description: 'Ряды, закономерности, дедукция' },
   { id: 'reading', title: 'Чтение и понимание', description: 'Тексты с вопросами и пересказом' },
+  { id: 'speech', title: 'Речь', description: 'Слова, связные ответы, главная мысль' },
+  { id: 'life', title: 'Жизненные задачи', description: 'Сдача, скидки, время в пути, планы' },
+  { id: 'english', title: 'Английский', description: 'Курс с нуля до среднего уровня' },
 ];
 
 export const EXERCISES: readonly Exercise[] = [
@@ -23,11 +28,13 @@ export const EXERCISES: readonly Exercise[] = [
   ...attentionExercises,
   ...logicExercises,
   ...readingExercises,
+  ...speechExercises,
+  ...lifeExercises,
 ];
 
 const byId = new Map(EXERCISES.map((e) => [e.id, e]));
 
-/** Упражнение по коду. Таблица умножения живёт отдельно и сюда не входит. */
+/** Упражнение по коду. Таблица умножения и английский живут отдельно и сюда не входят. */
 export const findExercise = (id: string): Exercise | undefined => byId.get(id);
 
 export const exercisesOf = (category: CategoryId): Exercise[] =>
@@ -38,9 +45,16 @@ export const findCategory = (id: string): Category | undefined =>
 
 export const categoryTitle = (id: CategoryId): string => findCategory(id)?.title ?? id;
 
-/** Категория по коду упражнения; у таблицы умножения код упражнения — «table». */
+/** Занятия, которых нет в списке упражнений: у них свои экраны. */
+const SPECIAL: Record<string, { category: CategoryId; title: string }> = {
+  table: { category: 'table', title: 'Таблица умножения' },
+  english: { category: 'english', title: 'Английский' },
+  'read-recall': { category: 'reading', title: 'Вспомнить прочитанное' },
+};
+
+/** Категория по коду упражнения. */
 export const categoryOf = (exerciseId: string): CategoryId | undefined =>
-  exerciseId === 'table' ? 'table' : byId.get(exerciseId)?.category;
+  SPECIAL[exerciseId]?.category ?? byId.get(exerciseId)?.category;
 
 export const exerciseTitle = (exerciseId: string): string =>
-  exerciseId === 'table' ? 'Таблица умножения' : (byId.get(exerciseId)?.title ?? exerciseId);
+  SPECIAL[exerciseId]?.title ?? byId.get(exerciseId)?.title ?? exerciseId;

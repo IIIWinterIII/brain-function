@@ -116,12 +116,45 @@ export async function solve(page: Page, task: Task, right = true) {
       return;
     }
     case 'text': {
-      await page.getByRole('button', { name: 'Прочитано, к вопросам' }).click();
+      if (!task.recall) await page.getByRole('button', { name: 'Прочитано, к вопросам' }).click();
       for (const q of task.questions) {
         await expect(page.getByText(q.question)).toBeVisible();
         const index = right ? q.correct : (q.correct + 1) % q.options.length;
         await page.getByRole('button', { name: q.options[index], exact: true }).click();
       }
+      return;
+    }
+    case 'write': {
+      await page.getByLabel('Ваш ответ').fill(right ? task.answer : 'ъъъ');
+      await page.keyboard.press('Enter');
+      return;
+    }
+    case 'order': {
+      const words = right ? task.answers[0].replace(/[.,!?]/g, '').split(' ') : task.words.slice(0, 1);
+      const pool = page.getByRole('group', { name: 'Слова' });
+      const used = new Set<number>();
+      for (const w of words) {
+        const index = task.words.findIndex((x, n) => !used.has(n) && x.toLowerCase() === w.toLowerCase());
+        used.add(index);
+        await pool.getByRole('button').nth(index).click();
+      }
+      await page.getByRole('button', { name: 'Проверить', exact: true }).click();
+      return;
+    }
+    case 'fluency': {
+      await page.getByRole('button', { name: 'Начать', exact: true }).click();
+      const start = (task.letter ?? 'с').toLowerCase();
+      const letters = [...'абвгдежзиклмноп'];
+      const words = right ? letters.slice(0, task.target).map((l) => `${start}${l}${l}`) : [`${start}он`];
+      await page.getByLabel('Слово', { exact: true }).fill(words.join(' '));
+      await done.click();
+      return;
+    }
+    case 'open': {
+      await page.getByRole('button', { name: 'Ответ готов' }).click();
+      if (right) for (const c of task.criteria) await page.getByText(c, { exact: true }).click();
+      await page.getByRole('button', { name: 'Записать' }).click();
+      return;
     }
   }
 }

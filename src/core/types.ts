@@ -17,7 +17,10 @@ export type CategoryId =
   | 'memory'
   | 'attention'
   | 'logic'
-  | 'reading';
+  | 'reading'
+  | 'speech'
+  | 'life'
+  | 'english';
 
 /** Небольшой рисунок из клеток: закрашенные клетки — true. */
 export interface Figure {
@@ -60,6 +63,10 @@ export interface ChoiceTask extends TaskBase {
   row?: string[];
   options: ChoiceOption[];
   correct: number;
+  /** Английский текст, который нужно прослушать. */
+  speak?: string;
+  /** Английское слово, которое проверяет задание (для интервального повторения). */
+  word?: string;
 }
 
 /** Показать последовательность, скрыть, попросить воспроизвести. */
@@ -140,6 +147,50 @@ export interface TextTask extends TaskBase {
   questions: TextQuestion[];
   /** Опорные пункты для самостоятельного пересказа. */
   keyPoints?: string[];
+  /** Вопросы по тексту, прочитанному раньше: сам текст заранее не показывается. */
+  recall?: boolean;
+  /** Английский текст: его можно прослушать. */
+  english?: boolean;
+}
+
+/** Напечатать слово или короткую фразу. */
+export interface WriteTask extends TaskBase {
+  kind: 'write';
+  lang: 'ru' | 'en';
+  answer: string;
+  /** Другие верные варианты. */
+  alt?: string[];
+  /** Подсказка под условием, например первая буква. */
+  hint?: string;
+  speak?: string;
+  word?: string;
+}
+
+/** Собрать предложение из слов. */
+export interface OrderTask extends TaskBase {
+  kind: 'order';
+  words: string[];
+  /** Все верные варианты; первый показывается в разборе. */
+  answers: string[];
+}
+
+/** Назвать как можно больше слов. */
+export interface FluencyTask extends TaskBase {
+  kind: 'fluency';
+  /** Слова должны начинаться на эту букву. */
+  letter?: string;
+  target: number;
+  limitMs: number;
+}
+
+/** Ответ своими словами, письменно или вслух. Оценивает себя сам пользователь по пунктам. */
+export interface OpenTask extends TaskBase {
+  kind: 'open';
+  body?: string;
+  /** Слово, которое нельзя называть. */
+  forbidden?: string;
+  criteria: string[];
+  sample: string;
 }
 
 export type Task =
@@ -151,7 +202,11 @@ export type Task =
   | CellsTask
   | StreamTask
   | SwitchTask
-  | TextTask;
+  | TextTask
+  | WriteTask
+  | OrderTask
+  | FluencyTask
+  | OpenTask;
 
 export interface GenerateContext {
   /** Недавно показанные тексты (сначала старые). */

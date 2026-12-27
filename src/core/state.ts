@@ -1,7 +1,13 @@
 import type { ExerciseProgress } from './adaptive';
+import { newEnglish, type EnglishState } from './english/course';
+import type { Milestone } from './milestones';
+import type { PlacementState } from './placement';
+import type { Reading } from './recall';
 import type { Mistake } from './review';
+import type { CourseLevel } from './english/parse';
 import type { FactMap } from './srs';
-import type { CategoryId, Task } from './types';
+import type { CategoryId, Level, Task } from './types';
+import type { CheckIn } from './wellbeing';
 
 export type Theme = 'system' | 'light' | 'dark';
 export const DURATIONS = [10, 15, 20, 25, 30] as const;
@@ -13,6 +19,10 @@ export interface Settings {
   timer: boolean;
   /** Продолжительность рекомендованной тренировки, минут. */
   minutes: number;
+  /** Озвучивать английские слова и давать задания на слух. */
+  voice: boolean;
+  /** Предлагать отметку самочувствия на главной. */
+  checkin: boolean;
 }
 
 export interface ExerciseTotals {
@@ -35,8 +45,10 @@ export interface SessionRecord {
   /** Дошли до конца или завершили раньше. */
   completed: boolean;
   items: Record<string, ExerciseTotals>;
-  /** Если это экзамен или проверка таблицы — примеры с ошибками. */
-  exam?: { kind: 'exam' | 'check'; wrong: string[] };
+  /** Экзамен или проверка: примеры таблицы с ошибками, а для test — готовые строки разбора. */
+  exam?: { kind: 'exam' | 'check' | 'test'; wrong: string[] };
+  /** Пройденный урок английского. */
+  lesson?: string;
 }
 
 export type Source =
@@ -46,7 +58,14 @@ export type Source =
   | { type: 'table'; numbers: number[] }
   | { type: 'table-mistakes' }
   /** Заданный список примеров без подсказок по ходу. */
-  | { type: 'table-exam'; kind: 'exam' | 'check'; queue: string[] };
+  | { type: 'table-exam'; kind: 'exam' | 'check'; queue: string[] }
+  /** Готовый список заданий. С ошибкой — ещё раз в конце (кроме once); test — без подсказок и повторов. */
+  | { type: 'queue'; tasks: Task[]; first: number; test: boolean; once?: boolean; goal?: QueueGoal }
+  /** Стартовая проверка: номер лесенки, ступень и итоги пройденных лесенок. */
+  | { type: 'placement'; ladder: number; level: Level; results: number[] };
+
+/** Что записать, когда список пройден до конца. */
+export type QueueGoal = { type: 'lesson'; id: string } | { type: 'level'; id: CourseLevel };
 
 export interface Block {
   title: string;
@@ -86,6 +105,13 @@ export interface AppState {
   recentTexts: string[];
   history: SessionRecord[];
   active: ActiveSession | null;
+  english: EnglishState;
+  readings: Reading[];
+  placement: PlacementState;
+  milestones: Record<string, Milestone>;
+  checkins: CheckIn[];
+  /** Когда сохраняли копию и до какого времени не напоминать. */
+  backup: { at: number; snoozedUntil: number };
 }
 
 export const defaultSettings = (): Settings => ({
@@ -93,6 +119,8 @@ export const defaultSettings = (): Settings => ({
   sound: true,
   timer: true,
   minutes: 25,
+  voice: true,
+  checkin: true,
 });
 
 export const initialState = (): AppState => ({
@@ -105,4 +133,10 @@ export const initialState = (): AppState => ({
   recentTexts: [],
   history: [],
   active: null,
+  english: newEnglish(),
+  readings: [],
+  placement: { status: 'new', results: [] },
+  milestones: {},
+  checkins: [],
+  backup: { at: 0, snoozedUntil: 0 },
 });
