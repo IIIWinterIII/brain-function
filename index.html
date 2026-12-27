@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Brain Function — тренажёр</title>
+    <meta name="description" content="Личный тренажёр счёта, памяти, внимания, логики и чтения. Работает без интернета и регистрации." />
+    <meta name="theme-color" content="#f3f5f4" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <script>
+      // Тема ставится до отрисовки, чтобы тёмный экран не мигал белым
+      try {
+        var t = JSON.parse(localStorage.getItem('brain-function') || '{}').settings;
+        if (t && (t.theme === 'dark' || t.theme === 'light')) document.documentElement.dataset.theme = t.theme;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Для работы приложения нужен JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

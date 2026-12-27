@@ -1,0 +1,24 @@
+# Зависимости и результаты сборки
+node_modules
+dist
+dev-dist
+*.local
+
+# Журналы
+logs
+*.log
+
+# Переменные окружения
+.env
+.env.*
+
+# Результаты браузерных проверок
+test-results
+playwright-report
+.vitest
+
+# Редакторы и система
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
